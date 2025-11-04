@@ -21,7 +21,7 @@ from .serializers import BillExtractionSerializer
 
 def home(request):
     """Home page with upload form"""
-    recent_extractions = BillExtraction.objects.all()[:10]
+    recent_extractions = BillExtraction.objects.all().order_by('-created_at')[:4]
     return render(request, 'analyzer/home.html', {
         'recent_extractions': recent_extractions
     })
@@ -249,23 +249,13 @@ def get_extraction(request, extraction_id):
 
 @api_view(['GET'])
 def list_extractions(request):
-    """List all extractions with pagination"""
-    extractions = BillExtraction.objects.all()
-    
-    # Simple pagination
-    page_size = int(request.GET.get('page_size', 20))
-    page = int(request.GET.get('page', 1))
-    start = (page - 1) * page_size
-    end = start + page_size
-    
-    paginated_extractions = extractions[start:end]
-    serializer = BillExtractionSerializer(paginated_extractions, many=True)
+    """List the 4 most recent extractions"""
+    extractions = BillExtraction.objects.all().order_by('-created_at')[:4]
+    serializer = BillExtractionSerializer(extractions, many=True)
     
     return Response({
         'results': serializer.data,
-        'total': extractions.count(),
-        'page': page,
-        'page_size': page_size
+        'total': extractions.count()
     })
 
 

@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: projet-facture
+    env: python
+    buildCommand: "./build.sh"
+    startCommand: "gunicorn bill_analyzer.wsgi:application"
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.0
+      - key: DEBUG
+        value: False
+      - key: SECRET_KEY
+        generateValue: true
+      - key: GEMINI_API_KEY
+        sync: false
