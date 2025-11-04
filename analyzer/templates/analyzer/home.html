@@ -1,0 +1,253 @@
+{% extends 'analyzer/base.html' %}
+
+{% block content %}
+<div class="row">
+    <div class="col-md-8">
+        <h1>Extracteur de Données de Factures & Générateur PDF</h1>
+        <p class="lead">Téléchargez une image de facture pour extraire les données et générer un PDF professionnel</p>
+        
+        <div class="card">
+            <div class="card-body">
+                <h5 class="card-title">Télécharger une Image de Facture</h5>
+                <form id="uploadForm" enctype="multipart/form-data">
+                    {% csrf_token %}
+                    <div class="upload-area" id="uploadArea">
+                        <i class="fas fa-cloud-upload-alt fa-3x text-muted mb-3"></i>
+                        <p>Glissez-déposez votre image de facture ici ou cliquez pour sélectionner</p>
+                        <input type="file" id="imageInput" name="image" accept="image/*" style="display: none;">
+                        <button type="button" class="btn btn-outline-primary" onclick="document.getElementById('imageInput').click()">
+                            Choisir un Fichier
+                        </button>
+                    </div>
+                    <div id="selectedFile" class="mt-3" style="display: none;">
+                        <p><strong>Fichier sélectionné :</strong> <span id="fileName"></span></p>
+                        <img id="imagePreview" src="" alt="Aperçu" class="img-thumbnail" style="max-width: 300px;">
+                    </div>
+                    <button type="submit" class="btn btn-primary mt-3" id="extractBtn" disabled>
+                        <span id="btnText">Extraire les Données</span>
+                        <span id="btnSpinner" class="spinner-border spinner-border-sm ms-2" style="display: none;"></span>
+                    </button>
+                </form>
+            </div>
+        </div>
+
+        <div id="results" class="mt-4" style="display: none;">
+            <div class="card">
+                <div class="card-body">
+                    <h5 class="card-title">Résultats de l'Extraction</h5>
+                    <div id="resultContent"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-4">
+        <h5>Extractions Récentes</h5>
+        {% if recent_extractions %}
+            {% for extraction in recent_extractions %}
+            <div class="card mb-2">
+                <div class="card-body p-3">
+                    <h6 class="card-title">{{ extraction.original_filename }}</h6>
+                    <div class="mb-2">
+                        {% if extraction.company_name %}
+                            <small class="text-muted d-block"><strong>Entreprise :</strong> {{ extraction.company_name }}</small>
+                        {% endif %}
+                        {% if extraction.invoice_number %}
+                            <small class="text-muted d-block"><strong>Facture :</strong> {{ extraction.invoice_number }}</small>
+                        {% endif %}
+                        {% if extraction.total_amount %}
+                            <small class="text-muted d-block"><strong>Total :</strong> {{ extraction.currency }} {{ extraction.total_amount }}</small>
+                        {% endif %}
+                    </div>
+                    <small class="text-muted">Il y a {{ extraction.created_at|timesince }}</small>
+                    <div class="mt-2">
+                        <a href="{% url 'analyzer:extraction_detail' extraction.id %}" class="btn btn-sm btn-outline-primary">Voir Détails</a>
+                        {% if extraction.generated_pdf %}
+                            <a href="/api/download-pdf/{{ extraction.id }}/" class="btn btn-sm btn-success">Télécharger PDF</a>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        {% else %}
+            <p class="text-muted">Aucune extraction pour le moment. Téléchargez votre première facture !</p>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const uploadArea = document.getElementById('uploadArea');
+    const imageInput = document.getElementById('imageInput');
+    const selectedFile = document.getElementById('selectedFile');
+    const fileName = document.getElementById('fileName');
+    const imagePreview = document.getElementById('imagePreview');
+    const extractBtn = document.getElementById('extractBtn');
+    const uploadForm = document.getElementById('uploadForm');
+    const results = document.getElementById('results');
+    const resultContent = document.getElementById('resultContent');
+
+    // Handle file selection
+    imageInput.addEventListener('change', function(e) {
+        const file = e.target.files[0];
+        if (file) {
+            fileName.textContent = file.name;
+            selectedFile.style.display = 'block';
+            extractBtn.disabled = false;
+            
+            // Show image preview
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                imagePreview.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+        }
+    });
+
+    // Handle drag and drop
+    uploadArea.addEventListener('dragover', function(e) {
+        e.preventDefault();
+        uploadArea.style.borderColor = '#007bff';
+    });
+
+    uploadArea.addEventListener('dragleave', function(e) {
+        e.preventDefault();
+        uploadArea.style.borderColor = '#ccc';
+    });
+
+    uploadArea.addEventListener('drop', function(e) {
+        e.preventDefault();
+        uploadArea.style.borderColor = '#ccc';
+        
+        const files = e.dataTransfer.files;
+        if (files.length > 0) {
+            imageInput.files = files;
+            imageInput.dispatchEvent(new Event('change'));
+        }
+    });
+
+    // Handle form submission
+    uploadForm.addEventListener('submit', function(e) {
+        e.preventDefault();
+        
+        const formData = new FormData();
+        formData.append('image', imageInput.files[0]);
+        
+        // Show loading state
+        document.getElementById('btnText').textContent = 'Extraction en cours...';
+        document.getElementById('btnSpinner').style.display = 'inline-block';
+        extractBtn.disabled = true;
+
+        fetch('/api/extract/', {
+            method: 'POST',
+            body: formData,
+            headers: {
+                'X-CSRFToken': document.querySelector('[name=csrfmiddlewaretoken]').value
+            }
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                displayResults(data);
+            } else {
+                alert('Erreur : ' + (data.error || 'Échec de l\'extraction'));
+            }
+        })
+        .catch(error => {
+            console.error('Error:', error);
+            alert('Une erreur s\'est produite lors de l\'extraction');
+        })
+        .finally(() => {
+            // Reset button state
+            document.getElementById('btnText').textContent = 'Extraire les Données';
+            document.getElementById('btnSpinner').style.display = 'none';
+            extractBtn.disabled = false;
+        });
+    });
+
+    function displayResults(data) {
+        const extraction = data.extraction;
+        const extractedData = data.extracted_data;
+        
+        const confidencePercent = Math.round((extraction.extraction_confidence || 0) * 100);
+        
+        resultContent.innerHTML = `
+            <div class="row">
+                <div class="col-md-6">
+                    <h6>Informations de l'Entreprise</h6>
+                    <p><strong>Nom :</strong> ${extraction.company_name || 'Non trouvé'}</p>
+                    ${extraction.invoice_number ? `<p><strong>Facture N° :</strong> ${extraction.invoice_number}</p>` : ''}
+                </div>
+                <div class="col-md-6">
+                    <h6>Informations Financières</h6>
+                    ${extraction.total_amount ? `<p><strong>Total :</strong> ${extraction.currency} ${extraction.total_amount}</p>` : ''}
+                    ${extraction.invoice_date ? `<p><strong>Date :</strong> ${extraction.invoice_date}</p>` : ''}
+                </div>
+            </div>
+            
+            ${extraction.customer_name ? `
+                <div class="mt-3">
+                    <h6>Informations du Client</h6>
+                    <p><strong>Nom :</strong> ${extraction.customer_name}</p>
+                </div>
+            ` : ''}
+            
+            <div class="mt-3">
+                <h6>Confiance de l'Extraction</h6>
+                <div class="confidence-bar">
+                    <div class="confidence-fill bg-info" style="width: ${confidencePercent}%"></div>
+                </div>
+                <small>${confidencePercent}%</small>
+            </div>
+            
+            <div class="mt-4">
+                <button class="btn btn-success me-2" onclick="generatePDF(${extraction.id})">
+                    <i class="fas fa-file-pdf"></i> Générer Facture PDF
+                </button>
+
+            </div>
+            
+            <div id="pdfStatus" class="mt-3" style="display: none;"></div>
+        `;
+        
+        results.style.display = 'block';
+        results.scrollIntoView({ behavior: 'smooth' });
+    }
+    
+    // Add PDF generation function
+    window.generatePDF = function(extractionId) {
+        const pdfStatus = document.getElementById('pdfStatus');
+        pdfStatus.innerHTML = '<div class="alert alert-info">Génération du PDF... <div class="spinner-border spinner-border-sm ms-2"></div></div>';
+        pdfStatus.style.display = 'block';
+        
+        fetch(`/api/generate-pdf/${extractionId}/`, {
+            method: 'POST',
+            headers: {
+                'X-CSRFToken': document.querySelector('[name=csrfmiddlewaretoken]').value
+            }
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                pdfStatus.innerHTML = `
+                    <div class="alert alert-success">
+                        PDF généré avec succès ! 
+                        <a href="/api/download-pdf/${extractionId}/" class="btn btn-sm btn-success ms-2">
+                            <i class="fas fa-download"></i> Télécharger PDF
+                        </a>
+                    </div>
+                `;
+            } else {
+                pdfStatus.innerHTML = `<div class="alert alert-danger">Erreur lors de la génération du PDF : ${data.error}</div>`;
+            }
+        })
+        .catch(error => {
+            console.error('Error:', error);
+            pdfStatus.innerHTML = '<div class="alert alert-danger">Une erreur s\'est produite lors de la génération du PDF</div>';
+        });
+    };
+});
+</script>
+{% endblock %}

@@ -1,0 +1,145 @@
+{% extends 'analyzer/base.html' %}
+
+{% block title %}Détails de l'Analyse - {{ analysis.original_filename }}{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-md-8">
+        <nav aria-label="breadcrumb">
+            <ol class="breadcrumb">
+                <li class="breadcrumb-item"><a href="{% url 'analyzer:home' %}">Accueil</a></li>
+                <li class="breadcrumb-item active">Détails de l'Analyse</li>
+            </ol>
+        </nav>
+
+        <h1>Détails de l'Analyse</h1>
+        <h2 class="h4 text-muted">{{ analysis.original_filename }}</h2>
+
+        <div class="card mb-4">
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-6">
+                        <h5>Statut de Paiement</h5>
+                        <span class="badge fs-6 
+                            {% if analysis.payment_status == 'paid' %}bg-success
+                            {% elif analysis.payment_status == 'unpaid' %}bg-danger
+                            {% elif analysis.payment_status == 'partial' %}bg-warning
+                            {% else %}bg-secondary{% endif %}">
+                            {{ analysis.get_payment_status_display }}
+                        </span>
+                    </div>
+                    <div class="col-md-6">
+                        <h5>Score de Confiance</h5>
+                        {% if analysis.confidence_score %}
+                            <div class="confidence-bar mb-2">
+                                <div class="confidence-fill 
+                                    {% if analysis.payment_status == 'paid' %}bg-success
+                                    {% elif analysis.payment_status == 'unpaid' %}bg-danger
+                                    {% elif analysis.payment_status == 'partial' %}bg-warning
+                                    {% else %}bg-secondary{% endif %}" 
+                                    style="width: {{ analysis.confidence_score|floatformat:0 }}%"></div>
+                            </div>
+                            <small>{{ analysis.confidence_score|floatformat:1 }}%</small>
+                        {% else %}
+                            <span class="text-muted">Non disponible</span>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        {% if analysis.analysis_details %}
+        <div class="card mb-4">
+            <div class="card-body">
+                <h5 class="card-title">Raisonnement de l'Analyse</h5>
+                <p class="card-text">{{ analysis.analysis_details }}</p>
+            </div>
+        </div>
+        {% endif %}
+
+        {% if gemini_data.key_findings %}
+        <div class="card mb-4">
+            <div class="card-body">
+                <h5 class="card-title">Résultats Clés</h5>
+                <ul class="list-group list-group-flush">
+                    {% for finding in gemini_data.key_findings %}
+                    <li class="list-group-item">{{ finding }}</li>
+                    {% endfor %}
+                </ul>
+            </div>
+        </div>
+        {% endif %}
+
+        {% if gemini_data.extracted_info %}
+        <div class="card mb-4">
+            <div class="card-body">
+                <h5 class="card-title">Informations Extraites</h5>
+                <div class="row">
+                    {% if gemini_data.extracted_info.bill_amount %}
+                    <div class="col-md-4">
+                        <strong>Montant de la Facture :</strong><br>
+                        {{ gemini_data.extracted_info.bill_amount }}
+                    </div>
+                    {% endif %}
+                    {% if gemini_data.extracted_info.due_date %}
+                    <div class="col-md-4">
+                        <strong>Date d'Échéance :</strong><br>
+                        {{ gemini_data.extracted_info.due_date }}
+                    </div>
+                    {% endif %}
+                    {% if gemini_data.extracted_info.payment_indicators %}
+                    <div class="col-md-4">
+                        <strong>Indicateurs de Paiement :</strong><br>
+                        {% for indicator in gemini_data.extracted_info.payment_indicators %}
+                            <span class="badge bg-info me-1">{{ indicator }}</span>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+        {% endif %}
+
+        <div class="card">
+            <div class="card-body">
+                <h5 class="card-title">Métadonnées de l'Analyse</h5>
+                <div class="row">
+                    <div class="col-md-6">
+                        <strong>Créé :</strong> {{ analysis.created_at|date:"d M Y H:i" }}
+                    </div>
+                    <div class="col-md-6">
+                        <strong>Mis à jour :</strong> {{ analysis.updated_at|date:"d M Y H:i" }}
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-4">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0">Image Originale</h5>
+            </div>
+            <div class="card-body text-center">
+                {% if analysis.image %}
+                    <img src="{{ analysis.image.url }}" alt="{{ analysis.original_filename }}" 
+                         class="img-fluid rounded" style="max-height: 400px;">
+                    <div class="mt-3">
+                        <a href="{{ analysis.image.url }}" target="_blank" class="btn btn-outline-primary btn-sm">
+                            Voir en Taille Réelle
+                        </a>
+                    </div>
+                {% else %}
+                    <p class="text-muted">Image non disponible</p>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="mt-3">
+            <a href="{% url 'analyzer:home' %}" class="btn btn-secondary">
+                ← Retour à l'Accueil
+            </a>
+        </div>
+    </div>
+</div>
+{% endblock %}
